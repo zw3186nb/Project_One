@@ -59,6 +59,13 @@ weekends. The three caption voices are the three sides of Sam:
   and edit chains in the Prompt Chain Tool. Sign-ups can be limited to allowed
   e-mail domains or whitelisted addresses.
 
+- **Final iteration (video feedback: why Judge mode, and use its results).**
+  Judge mode now says what it is for: you pick before you see any votes, and
+  the picks teach the AI. The takes students pick most are read live from the
+  vote counters and added to `${examples}`, ahead of the examples an admin
+  curated, every time a photo is captioned. The Judge page lists the three
+  takes the AI is currently learning from.
+
 ## How it works
 
 1. The browser shrinks the photo and uploads it to Supabase Storage.

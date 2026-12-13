@@ -115,20 +115,64 @@ export async function getSteps(supabase: SupabaseClient, chainId: number) {
   return { steps: (data ?? []) as Step[], error: error?.message ?? null };
 }
 
+export type CrowdWinner = { id: number; content: string; voice: string; picks: number };
+
+const VOICE_NAMES: Record<string, string> = {
+  midwest_nice: "Midwest Nice",
+  nyc_local: "NYC Local",
+  chronically_online: "Chronically Online",
+};
+
+/**
+ * The captions students picked most, in Judge mode and in the feed (a pick is
+ * an upvote). They close the loop: baseValues adds them to ${examples}, so the
+ * next photo's captions are written with the current crowd favorites in view.
+ * Read live from the vote counters, so there is nothing for an admin to copy.
+ * Returns an empty list if they cannot be read; generation then carries on
+ * with the hand-picked examples only.
+ */
+export async function getCrowdWinners(supabase: SupabaseClient, limit = 6): Promise<CrowdWinner[]> {
+  const { data, error } = await supabase
+    .from("captions")
+    .select("id, content, voice, upvotes, downvotes")
+    .gt("upvotes", 0)
+    .order("upvotes", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(limit * 3);
+  if (error) return [];
+  return ((data ?? []) as { id: number; content: string; voice: string; upvotes: number; downvotes: number }[])
+    .filter((c) => c.content?.trim() && c.upvotes - c.downvotes > 0)
+    .slice(0, limit)
+    .map((c) => ({ id: c.id, content: c.content.trim(), voice: VOICE_NAMES[c.voice] ?? c.voice, picks: c.upvotes }));
+}
+
+/** "1 student" / "4 students" */
+export function pickCount(picks: number) {
+  return `${picks} ${picks === 1 ? "student" : "students"}`;
+}
+
 /** The values for ${note}, ${terms} and ${examples}. */
 export async function baseValues(supabase: SupabaseClient, note: string | null): Promise<Record<string, string>> {
-  const [terms, examples] = await Promise.all([
+  const [terms, examples, winners] = await Promise.all([
     supabase.from("terms").select("term, definition, example").order("priority", { ascending: false }).order("term").limit(40),
     supabase.from("generation_examples").select("caption, image_description, why_funny").order("priority", { ascending: false }).order("id", { ascending: false }).limit(8),
+    getCrowdWinners(supabase).catch(() => [] as CrowdWinner[]),
   ]);
   const termList = (terms.data ?? []).map((t) => `- ${t.term}: ${t.definition}${t.example ? ` (e.g. "${t.example}")` : ""}`).join("\n");
-  const exampleList = (examples.data ?? [])
+  const handPicked = examples.data ?? [];
+  const known = new Set(handPicked.map((e) => String(e.caption ?? "").trim().toLowerCase()));
+  // Live crowd favorites first, then the examples an admin curated (without repeating a caption).
+  const winnerList = winners
+    .filter((w) => !known.has(w.content.toLowerCase()))
+    .map((w) => `- "${w.content}" (${w.voice} voice; ${pickCount(w.picks)} picked it as the funniest take on its photo)`)
+    .join("\n");
+  const exampleList = handPicked
     .map((e) => `- "${e.caption}"${e.image_description ? ` (photo: ${e.image_description})` : ""}${e.why_funny ? ` Why it worked: ${e.why_funny}` : ""}`)
     .join("\n");
   return {
     note: note ? `The poster's note about the photo: "${note}"` : "The poster added no note.",
     terms: termList || "(none yet)",
-    examples: exampleList || "(none yet)",
+    examples: [winnerList, exampleList].filter(Boolean).join("\n") || "(none yet)",
   };
 }
 

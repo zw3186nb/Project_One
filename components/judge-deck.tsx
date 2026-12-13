@@ -211,6 +211,11 @@ export function JudgeDeck({ posts, signedIn }: { posts: DeckPost[]; signedIn: bo
                       ? "🎯 You agree with the crowd."
                       : `🌶️ Hot take! The crowd prefers ${voiceInfo(favorite?.voice ?? "").label}.`}
               </p>
+              {phase.counted && (
+                <p className="mt-1 text-xs text-white/50">
+                  Saved. The most-picked takes become examples for the AI&apos;s next captions.
+                </p>
+              )}
               {!phase.counted && (
                 <p className="mt-1 text-xs text-white/50">
                   Your pick wasn&apos;t saved.{" "}
